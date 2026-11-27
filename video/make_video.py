@@ -18,7 +18,10 @@ W, H = 1080, 1920
 FPS = 30
 SLIDE = 3.6      # délka jednoho snímku (s)
 FADE = 0.6       # prolínání (s)
-ACCENT = (46, 201, 184)   # tyrkysová jako XPS
+# --- Barvy značky FASADAPROFI (změňte zde) ---
+ACCENT = (242, 145, 0)     # oranžová  #F29100
+DARK = (27, 36, 44)        # grafit    #1B242C
+LIGHT = (236, 240, 243)    # světlá    #ECF0F3
 FONT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT_R = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
@@ -44,7 +47,7 @@ def make_bg(img):
     """Rozmazané pozadí přes celou výšku."""
     bg = ImageOps.fit(img, (W // 4, H // 4))
     bg = bg.filter(ImageFilter.GaussianBlur(10)).resize((W, H), Image.BILINEAR)
-    return Image.blend(bg, Image.new("RGB", (W, H), (0, 0, 0)), 0.45)
+    return Image.blend(bg, Image.new("RGB", (W, H), DARK), 0.55)
 
 
 def ease(x):
@@ -82,22 +85,29 @@ def overlay_caption(frame, step, title, sub, t):
     d = ImageDraw.Draw(layer)
     off = round((1 - a) * 60)
     y0 = H - 400 + off
-    d.rounded_rectangle((50, y0, W - 50, y0 + 290), 28, fill=(15, 18, 22, round(215 * a)))
+    d.rounded_rectangle((50, y0, W - 50, y0 + 290), 28, fill=DARK + (round(225 * a),))
     d.rounded_rectangle((50, y0, 64, y0 + 290), 7, fill=ACCENT + (round(255 * a),))
     d.text((100, y0 + 34), step, font=font(FONT_B, 40), fill=ACCENT + (round(255 * a),))
     d.text((100, y0 + 92), title, font=font(FONT_B, 72), fill=(255, 255, 255, round(255 * a)))
-    d.text((100, y0 + 190), sub, font=font(FONT_R, 44), fill=(215, 222, 228, round(255 * a)))
+    d.text((100, y0 + 190), sub, font=font(FONT_R, 44), fill=LIGHT + (round(255 * a),))
     return Image.alpha_composite(frame.convert("RGBA"), layer).convert("RGB")
 
 
 def brand_top(frame):
     d = ImageDraw.Draw(frame)
-    f = font(FONT_B, 44)
-    txt = "FASADAPROFI"
-    tw = d.textlength(txt, font=f)
-    d.text(((W - tw) / 2, 110), txt, font=f, fill=(255, 255, 255))
-    d.rectangle(((W - tw) / 2, 172, (W + tw) / 2, 178), fill=ACCENT)
+    x0, x1 = wordmark(d, 110, 44, 255)
+    d.rectangle((x0, 172, x1, 178), fill=ACCENT)
     return frame
+
+
+def wordmark(d, y, size, alpha):
+    """Logotyp: FASADA bílou + PROFI oranžovou."""
+    f = font(FONT_B, size)
+    w1, w2 = d.textlength("FASADA", font=f), d.textlength("PROFI", font=f)
+    x = (W - w1 - w2) / 2
+    d.text((x, y), "FASADA", font=f, fill=(255, 255, 255, alpha))
+    d.text((x + w1, y), "PROFI", font=f, fill=ACCENT + (alpha,))
+    return x, x + w1 + w2
 
 
 def centered(d, y, text, f, fill):
@@ -111,6 +121,9 @@ def card(bg, lines, t, dur):
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     for y, text, f, col in lines:
+        if text == "FASADAPROFI":
+            wordmark(d, y + round((1 - a) * 40), f.size, round(255 * a))
+            continue
         centered(d, y + round((1 - a) * 40), text, f, col + (round(255 * a),))
     return Image.alpha_composite(frame.convert("RGBA"), layer).convert("RGB")
 
@@ -118,19 +131,19 @@ def card(bg, lines, t, dur):
 def main():
     imgs = [load(s[0]) for s in STEPS]
     slides = [Slide(im, zoom_in=(i % 2 == 0)) for i, im in enumerate(imgs)]
-    intro_bg = Image.blend(make_bg(imgs[0]), Image.new("RGB", (W, H)), 0.3)
-    outro_bg = Image.blend(make_bg(imgs[-1]), Image.new("RGB", (W, H)), 0.3)
+    intro_bg = Image.blend(make_bg(imgs[0]), Image.new("RGB", (W, H), DARK), 0.5)
+    outro_bg = Image.blend(make_bg(imgs[-1]), Image.new("RGB", (W, H), DARK), 0.5)
 
     intro_lines = [
         (720, "FASADAPROFI", font(FONT_B, 110), (255, 255, 255)),
         (870, "Odvětrávaná fasáda", font(FONT_B, 64), ACCENT),
-        (960, "průběh realizace", font(FONT_R, 54), (230, 230, 230)),
+        (960, "průběh realizace", font(FONT_R, 54), LIGHT),
     ]
     outro_lines = [
         (640, "Zateplení a fasády", font(FONT_B, 72), (255, 255, 255)),
         (740, "na klíč", font(FONT_B, 72), (255, 255, 255)),
         (900, "FASADAPROFI", font(FONT_B, 100), ACCENT),
-        (1060, "Poptejte nezávazně", font(FONT_R, 52), (230, 230, 230)),
+        (1060, "Poptejte nezávazně", font(FONT_R, 52), LIGHT),
     ]
 
     # segmenty: (délka, funkce(t)->frame)
