@@ -149,11 +149,14 @@ def main():
         acc += dur - FADE
     total = acc + FADE
 
+    music = HERE / "music.wav"
+    subprocess.run([sys.executable, str(HERE / "make_music.py"), f"{total:.2f}", str(music)], check=True)
+
     cmd = ["ffmpeg", "-y", "-loglevel", "error",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-           "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+           "-i", str(music),
            "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
-           "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", str(OUT)]
+           "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(OUT)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
     n = round(total * FPS)
