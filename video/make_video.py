@@ -18,12 +18,16 @@ W, H = 1080, 1920
 FPS = 30
 SLIDE = 3.6      # délka jednoho snímku (s)
 FADE = 0.6       # prolínání (s)
-# --- Barvy značky FASADAPROFI (změňte zde) ---
-ACCENT = (242, 145, 0)     # oranžová  #F29100
-DARK = (27, 36, 44)        # grafit    #1B242C
-LIGHT = (236, 240, 243)    # světlá    #ECF0F3
-FONT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-FONT_R = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+# --- Značka FasadaProfi (podle fasadaprofi.cz) ---
+ACCENT = (130, 193, 31)    # lime      #82C11F
+DARK = (9, 53, 23)         # forest    #093517
+LIGHT = (243, 247, 240)    # světlá    #F3F7F0
+FONT_B = str(HERE / "fonts" / "BarlowCondensed-Bold.ttf")
+FONT_S = str(HERE / "fonts" / "BarlowCondensed-SemiBold.ttf")
+FONT_R = str(HERE / "fonts" / "Barlow-Medium.ttf")
+LOGO = HERE / "logo-fasadaprofi.png"
+PHONE = "+420 608 222 464"
+WEB = "fasadaprofi.cz"
 
 STEPS = [
     ("01_sokl_xps.jpg", "KROK 1", "Zateplení soklu", "XPS desky Fibran"),
@@ -87,27 +91,41 @@ def overlay_caption(frame, step, title, sub, t):
     y0 = H - 400 + off
     d.rounded_rectangle((50, y0, W - 50, y0 + 290), 28, fill=DARK + (round(225 * a),))
     d.rounded_rectangle((50, y0, 64, y0 + 290), 7, fill=ACCENT + (round(255 * a),))
-    d.text((100, y0 + 34), step, font=font(FONT_B, 40), fill=ACCENT + (round(255 * a),))
-    d.text((100, y0 + 92), title, font=font(FONT_B, 72), fill=(255, 255, 255, round(255 * a)))
-    d.text((100, y0 + 190), sub, font=font(FONT_R, 44), fill=LIGHT + (round(255 * a),))
+    d.text((100, y0 + 28), step, font=font(FONT_S, 46), fill=ACCENT + (round(255 * a),))
+    d.text((100, y0 + 80), title, font=font(FONT_B, 92), fill=(255, 255, 255, round(255 * a)))
+    d.text((100, y0 + 196), sub, font=font(FONT_R, 44), fill=LIGHT + (round(255 * a),))
     return Image.alpha_composite(frame.convert("RGBA"), layer).convert("RGB")
 
 
+_PILLS = {}
+
+
+def logo_pill(width):
+    """Logo FasadaProfi na bílé zaoblené plaketě (RGBA)."""
+    if width not in _PILLS:
+        logo = Image.open(LOGO).convert("RGBA")
+        lw = width - 70
+        logo = logo.resize((lw, round(logo.height * lw / logo.width)), Image.LANCZOS)
+        pill = Image.new("RGBA", (width, logo.height + 40), (0, 0, 0, 0))
+        ImageDraw.Draw(pill).rounded_rectangle((0, 0, pill.width - 1, pill.height - 1),
+                                               pill.height // 2, fill=(255, 255, 255, 245))
+        pill.alpha_composite(logo, (35, 20))
+        _PILLS[width] = pill
+    return _PILLS[width]
+
+
+def paste_logo(layer, y, width, alpha=1.0):
+    pill = logo_pill(width)
+    if alpha < 1:
+        pill = pill.copy()
+        pill.putalpha(pill.getchannel("A").point(lambda v: round(v * alpha)))
+    layer.alpha_composite(pill, ((W - pill.width) // 2, y))
+
+
 def brand_top(frame):
-    d = ImageDraw.Draw(frame)
-    x0, x1 = wordmark(d, 110, 44, 255)
-    d.rectangle((x0, 172, x1, 178), fill=ACCENT)
-    return frame
-
-
-def wordmark(d, y, size, alpha):
-    """Logotyp: FASADA bílou + PROFI oranžovou."""
-    f = font(FONT_B, size)
-    w1, w2 = d.textlength("FASADA", font=f), d.textlength("PROFI", font=f)
-    x = (W - w1 - w2) / 2
-    d.text((x, y), "FASADA", font=f, fill=(255, 255, 255, alpha))
-    d.text((x + w1, y), "PROFI", font=f, fill=ACCENT + (alpha,))
-    return x, x + w1 + w2
+    fr = frame.convert("RGBA")
+    paste_logo(fr, 48, 400)
+    return fr.convert("RGB")
 
 
 def centered(d, y, text, f, fill):
@@ -121,8 +139,8 @@ def card(bg, lines, t, dur):
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     for y, text, f, col in lines:
-        if text == "FASADAPROFI":
-            wordmark(d, y + round((1 - a) * 40), f.size, round(255 * a))
+        if text == "LOGO":
+            paste_logo(layer, y + round((1 - a) * 40), f, a)
             continue
         centered(d, y + round((1 - a) * 40), text, f, col + (round(255 * a),))
     return Image.alpha_composite(frame.convert("RGBA"), layer).convert("RGB")
@@ -135,15 +153,17 @@ def main():
     outro_bg = Image.blend(make_bg(imgs[-1]), Image.new("RGB", (W, H), DARK), 0.5)
 
     intro_lines = [
-        (720, "FASADAPROFI", font(FONT_B, 110), (255, 255, 255)),
-        (870, "Odvětrávaná fasáda", font(FONT_B, 64), ACCENT),
-        (960, "průběh realizace", font(FONT_R, 54), LIGHT),
+        (680, "LOGO", 820, None),
+        (900, "Provětrávaná fasáda", font(FONT_B, 92), (255, 255, 255)),
+        (1010, "průběh realizace krok za krokem", font(FONT_R, 50), ACCENT),
     ]
     outro_lines = [
-        (640, "Zateplení a fasády", font(FONT_B, 72), (255, 255, 255)),
-        (740, "na klíč", font(FONT_B, 72), (255, 255, 255)),
-        (900, "FASADAPROFI", font(FONT_B, 100), ACCENT),
-        (1060, "Poptejte nezávazně", font(FONT_R, 52), LIGHT),
+        (520, "Kvalitní fasády,", font(FONT_B, 110), (255, 255, 255)),
+        (640, "které vydrží", font(FONT_B, 110), ACCENT),
+        (840, "LOGO", 820, None),
+        (1080, PHONE, font(FONT_B, 84), (255, 255, 255)),
+        (1190, WEB, font(FONT_R, 56), LIGHT),
+        (1290, "Kladno · Praha", font(FONT_R, 46), ACCENT),
     ]
 
     # segmenty: (délka, funkce(t)->frame)
@@ -154,7 +174,7 @@ def main():
             fr = brand_top(fr)
             return overlay_caption(fr, step, title, sub, t)
         segs.append((SLIDE, render))
-    segs.append((3.4, lambda t: card(outro_bg, outro_lines, t, 3.4)))
+    segs.append((4.2, lambda t: card(outro_bg, outro_lines, t, 4.2)))
 
     starts, acc = [], 0.0
     for dur, _ in segs:
